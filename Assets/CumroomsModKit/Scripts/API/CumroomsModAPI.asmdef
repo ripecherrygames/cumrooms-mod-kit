@@ -1,0 +1,16 @@
+{
+    "name": "CumroomsModAPI",
+    "rootNamespace": "Mods",
+    "references": [
+        "UnityEngine.AudioModule"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

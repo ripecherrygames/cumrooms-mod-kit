@@ -1,0 +1,41 @@
+# Unity-generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Builds and exported mods
+[Bb]uild/
+[Bb]uilds/
+[Oo]utput/
+
+# IDE files
+.idea/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.unityproj
+*.pidb
+*.booproj
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Unity crash and temporary files
+sysinfo.txt
+*.tmp
+*.bak
+*.orig
+
+# Local ModKit identity and editor state
+/ProjectSettings/CumroomsModKitSettings.json
+/Assets/AddressableAssetsData/*/*.bin*
