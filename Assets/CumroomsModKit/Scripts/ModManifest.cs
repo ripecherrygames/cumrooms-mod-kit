@@ -5,7 +5,8 @@ namespace Mods
     [Serializable]
     public class ModManifest
     {
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
+        public const string CurrentGameVersion = "V1.0.2";
         public const int CurrentModApiVersion = 1;
         public const string DefaultAssemblyFileName = "ModContent.dll";
 
@@ -23,6 +24,8 @@ namespace Mods
         public bool hasCharacters;
         public bool hasLevels;
         public bool hasSexAnimations;
+        public bool hasProceduralProps;
+        public bool scriptOnly;
         public bool hasAssembly;
         public string assemblyFileName;
         public string contentBundleName;

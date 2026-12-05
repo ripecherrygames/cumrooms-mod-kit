@@ -7,6 +7,8 @@ The official Unity ModKit for creating and publishing Cumrooms Steam Workshop co
 - Custom items with optional C# scripts
 - Custom characters and character assets
 - Custom levels and procedural room prefabs
+- Procedural props for existing levels
+- Standalone C# mods with level and generation callbacks
 - Custom sex animations
 - Multiplayer-aware scripted items
 - AssetBundle packaging and validation
@@ -29,7 +31,7 @@ The official Unity ModKit for creating and publishing Cumrooms Steam Workshop co
 
 Complete step-by-step documentation is maintained in the [Cumrooms ModKit Wiki](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki).
 
-The Wiki will cover items, scripting, multiplayer APIs, characters, levels, sex animations, local testing, building, and Steam Workshop publishing.
+This branch targets Cumrooms V1.0.2. See [Procedural Props](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Procedural-Props) and [Standalone Script Mods](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Standalone-Script-Mods) for examples.
 
 ## License
 
