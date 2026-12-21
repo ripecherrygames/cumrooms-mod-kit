@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Mods;
 using UnityEditor;
+using UnityEditor.Build.Player;
 using UnityEngine;
 
 public class ModKitBuilder : EditorWindow
@@ -21,7 +22,7 @@ public class ModKitBuilder : EditorWindow
     private string _author = "";
     private string _version = "1.0.0";
     private string _description = "";
-    private string _targetGameVersion = "V1.0 Workshop Test 6";
+    private string _targetGameVersion = ModManifest.CurrentGameVersion;
     private string _outputPath = "";
     private string _gameProjectPath = "";
     private bool _canCopy;
@@ -30,6 +31,8 @@ public class ModKitBuilder : EditorWindow
     private bool _exportCharacters    = true;
     private bool _exportLevels        = true;
     private bool _exportSexAnimations = true;
+    private bool _exportProceduralProps = true;
+    private bool _exportScripts;
 
     private Vector2 _scroll;
     private string _statusMessage = "";
@@ -47,14 +50,16 @@ public class ModKitBuilder : EditorWindow
 
         var commandLineContent = Environment.GetEnvironmentVariable("CUMROOMS_MODKIT_CONTENT");
         var contentFilter = new HashSet<string>(
-            (commandLineContent ?? "items,characters,levels,animations")
+            (commandLineContent ?? "items,characters,levels,animations,props,scripts")
                 .Split(',').Select(value => value.Trim().ToLowerInvariant()));
         var overrideSelections = commandLineContent != null;
         var items = (overrideSelections || builder._exportItems) && contentFilter.Contains("items") ? FindAllAssets<ModItemData>() : new List<ModItemData>();
         var characters = (overrideSelections || builder._exportCharacters) && contentFilter.Contains("characters") ? FindAllAssets<ModCharacterData>() : new List<ModCharacterData>();
         var levels = (overrideSelections || builder._exportLevels) && contentFilter.Contains("levels") ? FindAllAssets<ModLevelData>() : new List<ModLevelData>();
         var animations = (overrideSelections || builder._exportSexAnimations) && contentFilter.Contains("animations") ? FindAllAssets<ModSexAnimationData>() : new List<ModSexAnimationData>();
-        builder.BuildMod(items, characters, levels, animations);
+        var props = (overrideSelections || builder._exportProceduralProps) && contentFilter.Contains("props") ? FindAllAssets<ModProceduralPropData>() : new List<ModProceduralPropData>();
+        var scripts = (overrideSelections || builder._exportScripts) && contentFilter.Contains("scripts");
+        builder.BuildMod(items, characters, levels, animations, props, scripts);
 
         if (builder._statusType == MessageType.Error)
             throw new InvalidOperationException(builder._statusMessage);
@@ -86,7 +91,7 @@ public class ModKitBuilder : EditorWindow
         _author          = EditorPrefs.GetString("CRModKit_Author",   "");
         _version         = EditorPrefs.GetString("CRModKit_Version",  "1.0.0");
         _description     = EditorPrefs.GetString("CRModKit_Desc",     "");
-        _targetGameVersion = EditorPrefs.GetString("CRModKit_TargetGameVersion", "V1.0 Workshop Test 6");
+        _targetGameVersion = EditorPrefs.GetString("CRModKit_ExperimentalTargetVersion", ModManifest.CurrentGameVersion);
         _outputPath      = EditorPrefs.GetString("CRModKit_Output",
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "MyMod"));
         _gameProjectPath = EditorPrefs.GetString("CRModKit_GamePath", "");
@@ -94,10 +99,14 @@ public class ModKitBuilder : EditorWindow
         var commandLineGamePath = Environment.GetEnvironmentVariable("CUMROOMS_GAME_PROJECT_PATH");
         if (commandLineOutput != null) _outputPath = commandLineOutput;
         if (commandLineGamePath != null) _gameProjectPath = commandLineGamePath;
+        _modName = Environment.GetEnvironmentVariable("CUMROOMS_MODKIT_NAME") ?? _modName;
+        _author = Environment.GetEnvironmentVariable("CUMROOMS_MODKIT_AUTHOR") ?? _author;
         _exportItems         = EditorPrefs.GetBool("CRModKit_ExItems",    true);
         _exportCharacters    = EditorPrefs.GetBool("CRModKit_ExChars",    true);
         _exportLevels        = EditorPrefs.GetBool("CRModKit_ExLevels",   true);
         _exportSexAnimations = EditorPrefs.GetBool("CRModKit_ExSexAnims", true);
+        _exportProceduralProps = EditorPrefs.GetBool("CRModKit_ExProps", true);
+        _exportScripts = EditorPrefs.GetBool("CRModKit_ExScripts", false);
         if (!Guid.TryParse(_modId, out _))
         {
             _modId = Guid.NewGuid().ToString("N");
@@ -114,13 +123,15 @@ public class ModKitBuilder : EditorWindow
         EditorPrefs.SetString("CRModKit_Author",   _author);
         EditorPrefs.SetString("CRModKit_Version",  _version);
         EditorPrefs.SetString("CRModKit_Desc",     _description);
-        EditorPrefs.SetString("CRModKit_TargetGameVersion", _targetGameVersion);
+        EditorPrefs.SetString("CRModKit_ExperimentalTargetVersion", _targetGameVersion);
         EditorPrefs.SetString("CRModKit_Output",   _outputPath);
         EditorPrefs.SetString("CRModKit_GamePath", _gameProjectPath);
         EditorPrefs.SetBool("CRModKit_ExItems",    _exportItems);
         EditorPrefs.SetBool("CRModKit_ExChars",    _exportCharacters);
         EditorPrefs.SetBool("CRModKit_ExLevels",   _exportLevels);
         EditorPrefs.SetBool("CRModKit_ExSexAnims", _exportSexAnimations);
+        EditorPrefs.SetBool("CRModKit_ExProps", _exportProceduralProps);
+        EditorPrefs.SetBool("CRModKit_ExScripts", _exportScripts);
         RefreshCanCopy();
     }
 
@@ -174,6 +185,7 @@ public class ModKitBuilder : EditorWindow
         var allCharacters    = FindAllAssets<ModCharacterData>();
         var allLevels        = FindAllAssets<ModLevelData>();
         var allSexAnimations = FindAllAssets<ModSexAnimationData>();
+        var allProps = FindAllAssets<ModProceduralPropData>();
 
         EditorGUI.BeginDisabledGroup(allItems.Count == 0);
         _exportItems = EditorGUILayout.ToggleLeft($"Items ({allItems.Count} found)", _exportItems && allItems.Count > 0);
@@ -191,10 +203,17 @@ public class ModKitBuilder : EditorWindow
         _exportSexAnimations = EditorGUILayout.ToggleLeft($"Sex Animations ({allSexAnimations.Count} found)", _exportSexAnimations && allSexAnimations.Count > 0);
         EditorGUI.EndDisabledGroup();
 
+        EditorGUI.BeginDisabledGroup(allProps.Count == 0);
+        _exportProceduralProps = EditorGUILayout.ToggleLeft($"Procedural Props ({allProps.Count} found)",
+            _exportProceduralProps && allProps.Count > 0);
+        EditorGUI.EndDisabledGroup();
+        _exportScripts = EditorGUILayout.ToggleLeft("Scripts (ModContent.dll)", _exportScripts);
+
         var items         = _exportItems         ? allItems         : new List<ModItemData>();
         var characters    = _exportCharacters    ? allCharacters    : new List<ModCharacterData>();
         var levels        = _exportLevels        ? allLevels        : new List<ModLevelData>();
         var sexAnimations = _exportSexAnimations ? allSexAnimations : new List<ModSexAnimationData>();
+        var props = _exportProceduralProps ? allProps : new List<ModProceduralPropData>();
 
         EditorGUILayout.Space(12);
         EditorGUILayout.LabelField("Platform", EditorStyles.boldLabel);
@@ -221,10 +240,11 @@ public class ModKitBuilder : EditorWindow
         EditorGUILayout.Space(16);
         if (EditorGUI.EndChangeCheck()) Save();
 
-        var nothingSelected = !_exportItems && !_exportCharacters && !_exportLevels && !_exportSexAnimations;
+        var nothingSelected = items.Count + characters.Count + levels.Count + sexAnimations.Count + props.Count == 0 &&
+                              !_exportScripts;
         EditorGUI.BeginDisabledGroup(nothingSelected);
         if (GUILayout.Button(nothingSelected ? "Select at least one content type" : "Build Mod", GUILayout.Height(36)))
-            BuildMod(items, characters, levels, sexAnimations);
+            BuildMod(items, characters, levels, sexAnimations, props, _exportScripts);
         EditorGUI.EndDisabledGroup();
 
         EditorGUI.BeginDisabledGroup(!_canCopy);
@@ -241,7 +261,9 @@ public class ModKitBuilder : EditorWindow
         EditorGUILayout.EndScrollView();
     }
 
-    private void BuildMod(List<ModItemData> items, List<ModCharacterData> characters, List<ModLevelData> levels, List<ModSexAnimationData> sexAnimations)
+    private void BuildMod(List<ModItemData> items, List<ModCharacterData> characters,
+        List<ModLevelData> levels, List<ModSexAnimationData> sexAnimations,
+        List<ModProceduralPropData> props, bool exportScripts)
     {
         if (string.IsNullOrWhiteSpace(_modName) || string.IsNullOrWhiteSpace(_author))
         {
@@ -253,13 +275,16 @@ public class ModKitBuilder : EditorWindow
             SetStatus("Stable Mod ID is invalid. Use Regenerate to create one.", MessageType.Error);
             return;
         }
-        if (items.Count == 0 && characters.Count == 0 && levels.Count == 0 && sexAnimations.Count == 0)
+        if (items.Count + characters.Count + levels.Count + sexAnimations.Count + props.Count == 0)
         {
-            SetStatus("No mod assets found.", MessageType.Warning);
+            if (exportScripts)
+                BuildScriptsOnly();
+            else
+                SetStatus("Select at least one content type.", MessageType.Error);
             return;
         }
 
-        if (!ValidateBuildInputs(items, characters, levels, sexAnimations)) return;
+        if (!ValidateBuildInputs(items, characters, levels, sexAnimations, props)) return;
         FixDirectModScripts(items);
 
         // Sync the asset database with disk before touching any bundle names — avoids
@@ -335,6 +360,15 @@ public class ModKitBuilder : EditorWindow
                     p = AssetDatabase.GetAssetPath(anim.animationPrefab);
                     Assign(p, contentBundleName); Track(p);
                 }
+            }
+
+            foreach (var prop in props)
+            {
+                var path = AssetDatabase.GetAssetPath(prop);
+                Assign(path, contentBundleName);
+                Track(path);
+                if (prop.definition.prefab != null)
+                    Track(AssetDatabase.GetAssetPath(prop.definition.prefab));
             }
 
             foreach (var lvl in levels)
@@ -437,57 +471,33 @@ public class ModKitBuilder : EditorWindow
 
             // --- DLL (platform-independent, copy into every platform folder) ---
             var hasAssembly = false;
-            var requiresAssembly = items.Any(i => !string.IsNullOrEmpty(i.scriptClass)) ||
+            var requiresAssembly = exportScripts || items.Any(i => !string.IsNullOrEmpty(i.scriptClass)) ||
                                    allDeps.Any(p => p.StartsWith("Assets/ModContent/", StringComparison.OrdinalIgnoreCase) &&
                                                     p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
             if (requiresAssembly)
             {
-                var dllSrc = Path.Combine(
-                    Path.GetDirectoryName(Application.dataPath),
-                    "Library", "ScriptAssemblies", "ModContent.dll");
-                if (!File.Exists(dllSrc))
-                {
-                    SetStatus("Custom scripts are referenced, but Library/ScriptAssemblies/ModContent.dll was not found. Fix compilation errors and rebuild.", MessageType.Error);
-                    return;
-                }
-
-                var assemblyBytes = File.ReadAllBytes(dllSrc);
-                if (ContainsAscii(assemblyBytes, "OpenURL"))
-                {
-                    SetStatus("ModContent.dll uses UnityEngine.Application.OpenURL, which is not allowed in Workshop mods.", MessageType.Error);
-                    return;
-                }
+                var assemblyBytes = CompileModScripts(requirePlugin: false);
 
                 foreach (var (_, folder) in builtPlatforms)
-                    File.Copy(dllSrc, Path.Combine(_outputPath, folder, "bundles", ModManifest.DefaultAssemblyFileName), overwrite: true);
+                    File.WriteAllBytes(Path.Combine(_outputPath, folder, "bundles", ModManifest.DefaultAssemblyFileName),
+                        assemblyBytes);
                 hasAssembly = true;
             }
 
             // --- manifest.json ---
             var declaredPlatforms = new HashSet<string>(builtPlatforms.Select(p => p.folder), StringComparer.OrdinalIgnoreCase);
 
-            var modManifest = new ModManifest
-            {
-                schemaVersion     = ModManifest.CurrentSchemaVersion,
-                modId             = _modId,
-                modName           = _modName,
-                author            = _author,
-                version           = _version,
-                description       = _description,
-                modApiVersion     = ModManifest.CurrentModApiVersion,
-                targetGameVersion = _targetGameVersion,
-                unityVersion      = Application.unityVersion,
-                platforms         = declaredPlatforms.OrderBy(p => p).ToArray(),
-                hasItems          = items.Count > 0,
-                hasCharacters     = characters.Count > 0,
-                hasLevels         = levels.Count > 0,
-                hasSexAnimations  = sexAnimations.Count > 0,
-                hasAssembly       = hasAssembly,
-                assemblyFileName  = hasAssembly ? ModManifest.DefaultAssemblyFileName : "",
-                contentBundleName = contentBundleName
-            };
-            File.WriteAllText(Path.Combine(_outputPath, "manifest.json"),
-                JsonUtility.ToJson(modManifest, prettyPrint: true));
+            var modManifest = CreateManifest();
+            modManifest.platforms = declaredPlatforms.OrderBy(p => p).ToArray();
+            modManifest.hasItems = items.Count > 0;
+            modManifest.hasCharacters = characters.Count > 0;
+            modManifest.hasLevels = levels.Count > 0;
+            modManifest.hasSexAnimations = sexAnimations.Count > 0;
+            modManifest.hasProceduralProps = props.Count > 0;
+            modManifest.hasAssembly = hasAssembly;
+            modManifest.assemblyFileName = hasAssembly ? ModManifest.DefaultAssemblyFileName : "";
+            modManifest.contentBundleName = contentBundleName;
+            WriteManifest(modManifest);
 
             var builtNames   = string.Join(", ", builtPlatforms.Select(p => p.folder));
             var skippedCount = 0;
@@ -499,7 +509,8 @@ public class ModKitBuilder : EditorWindow
                     : "";
             var hasWarning = skippedCount > 0 || (builtinIds.Count > 0 && string.IsNullOrWhiteSpace(_gameProjectPath));
             SetStatus($"Build complete!\n{_outputPath}{platformNote}{shaderNote}", hasWarning ? MessageType.Warning : MessageType.Info);
-            EditorUtility.RevealInFinder(_outputPath);
+            if (!Application.isBatchMode)
+                EditorUtility.RevealInFinder(_outputPath);
         }
         catch (Exception e)
         {
@@ -516,6 +527,85 @@ public class ModKitBuilder : EditorWindow
             }
             AssetDatabase.RemoveUnusedAssetBundleNames();
             AssetDatabase.SaveAssets();
+        }
+    }
+
+    private ModManifest CreateManifest() => new ModManifest
+    {
+        schemaVersion = ModManifest.CurrentSchemaVersion,
+        modId = _modId,
+        modName = _modName,
+        author = _author,
+        version = _version,
+        description = _description,
+        modApiVersion = ModManifest.CurrentModApiVersion,
+        targetGameVersion = _targetGameVersion,
+        unityVersion = Application.unityVersion
+    };
+
+    private void WriteManifest(ModManifest manifest) =>
+        File.WriteAllText(Path.Combine(_outputPath, "manifest.json"), JsonUtility.ToJson(manifest, prettyPrint: true));
+
+    private void BuildScriptsOnly()
+    {
+        try
+        {
+            var assembly = CompileModScripts(requirePlugin: true);
+            if (!PrepareOutputDirectory())
+                return;
+            Directory.CreateDirectory(_outputPath);
+            File.WriteAllBytes(Path.Combine(_outputPath, ModManifest.DefaultAssemblyFileName), assembly);
+            var manifest = CreateManifest();
+            manifest.scriptOnly = true;
+            manifest.hasAssembly = true;
+            manifest.assemblyFileName = ModManifest.DefaultAssemblyFileName;
+            manifest.platforms = Array.Empty<string>();
+            WriteManifest(manifest);
+            SetStatus($"Script mod built successfully.\n{_outputPath}", MessageType.Info);
+            if (!Application.isBatchMode)
+                EditorUtility.RevealInFinder(_outputPath);
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Script build error: {exception.Message}", MessageType.Error);
+            Debug.LogException(exception);
+        }
+    }
+
+    private static byte[] CompileModScripts(bool requirePlugin)
+    {
+        var plugins = TypeCache.GetTypesDerivedFrom<ModPlugin>().Where(type =>
+            type.Assembly.GetName().Name == "ModContent" && !type.IsAbstract && !type.ContainsGenericParameters)
+            .ToArray();
+        if (plugins.Length > 1 || (requirePlugin && plugins.Length == 0) ||
+            (plugins.Length == 1 && plugins[0].GetConstructor(Type.EmptyTypes) == null))
+            throw new InvalidOperationException("A script-only mod needs one concrete ModPlugin with a public parameterless constructor. A bundled mod can also declare one.");
+
+        var target = EditorUserBuildSettings.activeBuildTarget;
+        var group = BuildPipeline.GetBuildTargetGroup(target);
+        if (group != BuildTargetGroup.Standalone || !BuildPipeline.IsBuildTargetSupported(group, target))
+            throw new InvalidOperationException("Switch to an installed standalone target before compiling scripts.");
+
+        var scratch = Path.GetFullPath(Path.Combine("Library", "ModKitPlayerScripts", Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            PlayerBuildInterface.CompilePlayerScripts(new ScriptCompilationSettings
+            {
+                target = target,
+                group = group
+            }, scratch);
+            var assemblyPath = Path.Combine(scratch, ModManifest.DefaultAssemblyFileName);
+            if (!File.Exists(assemblyPath))
+                throw new InvalidOperationException("ModContent.dll was not compiled. Check the Console and place runtime scripts under Assets/ModContent.");
+            var bytes = File.ReadAllBytes(assemblyPath);
+            if (ContainsAscii(bytes, "OpenURL"))
+                throw new InvalidOperationException("ModContent.dll uses UnityEngine.Application.OpenURL, which is not allowed in Workshop mods.");
+            return bytes;
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
         }
     }
 
@@ -537,7 +627,7 @@ public class ModKitBuilder : EditorWindow
     }
 
     private bool ValidateBuildInputs(List<ModItemData> items, List<ModCharacterData> characters,
-        List<ModLevelData> levels, List<ModSexAnimationData> sexAnimations)
+        List<ModLevelData> levels, List<ModSexAnimationData> sexAnimations, List<ModProceduralPropData> props)
     {
         var errors = new List<string>();
         var networkSpawnIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -595,6 +685,19 @@ public class ModKitBuilder : EditorWindow
         {
             if (string.IsNullOrWhiteSpace(animation.animationName)) errors.Add($"Animation '{animation.name}' has no animationName.");
             if (animation.animationPrefab == null) errors.Add($"Animation '{animation.animationName}' has no prefab.");
+        }
+
+        var propIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var prop in props)
+        {
+            if (prop.definition == null)
+                errors.Add($"Procedural prop '{prop.name}' has no definition.");
+            else if (!prop.definition.Validate(out var error))
+                errors.Add($"Procedural prop '{prop.name}': {error}");
+            else if (!propIds.Add(prop.definition.id))
+                errors.Add($"Duplicate procedural prop ID '{prop.definition.id}'.");
+            else if (prop.definition.prefab != null && !PrefabUtility.IsPartOfPrefabAsset(prop.definition.prefab))
+                errors.Add($"Procedural prop '{prop.name}' must reference a prefab asset.");
         }
 
         var duplicateNames = items.Select(i => i.itemName)
