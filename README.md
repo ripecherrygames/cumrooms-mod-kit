@@ -31,7 +31,7 @@ The official Unity ModKit for creating and publishing Cumrooms Steam Workshop co
 
 Complete step-by-step documentation is maintained in the [Cumrooms ModKit Wiki](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki).
 
-This branch targets Cumrooms V1.0.2. See [Procedural Props](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Procedural-Props) and [Standalone Script Mods](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Standalone-Script-Mods) for examples.
+This branch targets Cumrooms V1.1.0. See [Procedural Props](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Procedural-Props) and [Standalone Script Mods](https://github.com/ripecherrygames/cumrooms-mod-kit/wiki/Standalone-Script-Mods) for examples.
 
 ## License
 
